@@ -1,0 +1,13 @@
+# Netlify only reads netlify.toml from the repository root, so this file has to
+# live here even though the app is in my-ai-assistant/. `base` moves the build
+# into that directory; command/publish are resolved relative to it.
+[build]
+  base = "my-ai-assistant"
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

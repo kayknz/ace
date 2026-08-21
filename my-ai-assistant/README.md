@@ -67,4 +67,4 @@ The native shell has no server of its own, so `NEXT_PUBLIC_API_BASE_URL` must po
 
 ## Deployment
 
-`netlify.toml` builds in server mode with `@netlify/plugin-nextjs`. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `GOOGLE_GENERATIVE_AI_API_KEY` in the site's environment or the build fails.
+The root `netlify.toml` (Netlify only reads the root one) sets `base = "my-ai-assistant"` and builds in server mode with `@netlify/plugin-nextjs`. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `GOOGLE_GENERATIVE_AI_API_KEY` in the site's environment or the build fails.
