@@ -45,8 +45,7 @@ const MarkdownRendererComponent = ({ content }: { content: string }) => {
         ),
         
         // Style inline code vs code blocks
-        code({ node, inline, className, children, ...props }: MarkdownCodeProps) {
-          void node;
+        code({ inline, className, children, ...props }: MarkdownCodeProps) {
           const match = /language-(\w+)/.exec(className || '');
           const codeText = String(children).replace(/\n$/, '');
           

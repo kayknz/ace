@@ -20,9 +20,7 @@ import { supabase } from '@/lib/supabase';
 import { MarkdownRenderer } from './markdown-renderer';
 
 const PRIMARY_BUTTON_COLORS = 'bg-indigo-600 hover:bg-indigo-700';
-const BUTTON_RADIUS = 'rounded-xl';
-const INPUT_SURFACE = 'bg-slate-50 dark:bg-slate-950 p-3';
-const INPUT_DETAILS = 'text-sm rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-indigo-500';
+const INPUT_CLASSES = 'bg-slate-50 dark:bg-slate-950 p-3 text-sm rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-indigo-500';
 const ASSISTANT_BUBBLE = 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-bl-none';
 
 function AssistantAvatar() {
@@ -338,13 +336,13 @@ export default function ChatInterface() {
                   onChange={(e) => setEmailInput(e.target.value)}
                   placeholder="name@example.com" 
                   required
-                  className={`${INPUT_SURFACE} pl-10 ${INPUT_DETAILS} text-slate-800 dark:text-slate-100`}
+                  className={`${INPUT_CLASSES} pl-10 text-slate-800 dark:text-slate-100`}
                 />
               </div>
               <button 
                 type="submit" 
                 disabled={authLoading}
-                className={`w-full p-3 text-sm font-semibold ${PRIMARY_BUTTON_COLORS} transition-colors text-white ${BUTTON_RADIUS} shadow-lg shadow-indigo-600/10 active:scale-[0.99]`}
+                className={`w-full p-3 text-sm font-semibold ${PRIMARY_BUTTON_COLORS} transition-colors text-white rounded-xl shadow-lg shadow-indigo-600/10 active:scale-[0.99]`}
               >
                 {authLoading ? 'Sending link...' : 'Send Magic Link'}
               </button>
@@ -370,7 +368,7 @@ export default function ChatInterface() {
         </div>
         
         <div className="p-3 shrink-0">
-          <button type="button" onClick={createNewSession} className={`w-full flex items-center justify-center gap-2 p-3 ${PRIMARY_BUTTON_COLORS} transition-all font-medium text-sm ${BUTTON_RADIUS} text-white shadow-lg shadow-indigo-600/10`}>
+          <button type="button" onClick={createNewSession} className={`w-full flex items-center justify-center gap-2 p-3 ${PRIMARY_BUTTON_COLORS} transition-all font-medium text-sm rounded-xl text-white shadow-lg shadow-indigo-600/10`}>
             <Plus size={16} /> New Conversation
           </button>
         </div>
@@ -493,12 +491,12 @@ export default function ChatInterface() {
               value={localInput} 
               onChange={(e) => setLocalInput(e.target.value)} 
               placeholder={isLoading ? "ACE is processing..." : "Ask ACE anything..."}
-              className={`flex-1 ${INPUT_SURFACE} ${INPUT_DETAILS} dark:text-slate-100`}
+              className={`flex-1 ${INPUT_CLASSES} dark:text-slate-100`}
             />
             {isLoading ? (
-              <button type="button" onClick={handleStopGeneration} className={`p-3 bg-red-600 text-white ${BUTTON_RADIUS} hover:bg-red-700 transition-colors shadow-md active:scale-95`}><Square size={16} /></button>
+              <button type="button" onClick={handleStopGeneration} className="p-3 bg-red-600 text-white rounded-xl hover:bg-red-700 transition-colors shadow-md active:scale-95"><Square size={16} /></button>
             ) : (
-              <button type="submit" className={`p-3 bg-indigo-600 text-white ${BUTTON_RADIUS} hover:bg-indigo-700 transition-colors shadow-md active:scale-95`}><CornerDownLeft className="w-4 h-4" /></button>
+              <button type="submit" className={`p-3 ${PRIMARY_BUTTON_COLORS} text-white rounded-xl transition-colors shadow-md active:scale-95`}><CornerDownLeft className="w-4 h-4" /></button>
             )}
           </form>
         </footer>
