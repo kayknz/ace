@@ -8,6 +8,8 @@ import {
 import { supabase } from '@/lib/supabase';
 import { MarkdownRenderer } from './markdown-renderer';
 
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? '';
+
 interface Message {
   id: string;
   role: 'user' | 'assistant';
@@ -70,6 +72,7 @@ export default function ChatInterface() {
       const { data, error } = await supabase
         .from('chat_sessions')
         .select('*')
+        .eq('user_id', user.id)
         .order('created_at', { ascending: false });
 
       if (!error && data) {
@@ -175,7 +178,7 @@ export default function ChatInterface() {
     e.stopPropagation();
     if (!user) return;
 
-    const { error } = await supabase.from('chat_sessions').delete().eq('id', id);
+    const { error } = await supabase.from('chat_sessions').delete().eq('id', id).eq('user_id', user.id);
     if (!error) {
       setSessions(prev => prev.filter(s => s.id !== id));
       if (currentSessionId === id) {
@@ -216,9 +219,11 @@ export default function ChatInterface() {
     setIsLoading(true);
     setIsStreaming(true);
 
+    // Native (capacitor://) builds have no web origin to resolve /api against, so
+    // they need an explicitly configured HTTPS backend.
     const getApiUrl = () => {
       if (typeof window !== 'undefined' && window.location.protocol !== 'http:' && window.location.protocol !== 'https:') {
-        return 'http://10.0.2.2:3000';
+        return API_BASE_URL;
       }
       return '';
     };

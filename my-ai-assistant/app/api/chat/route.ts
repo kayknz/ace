@@ -1,9 +1,18 @@
 import { google } from '@ai-sdk/google';
 import { streamText } from 'ai';
+import {
+  enforceRateLimit,
+  errorResponse,
+  parseChatMessages,
+  readJsonBody,
+} from '@/lib/api-guard';
+
+const REQUESTS_PER_MINUTE = 20;
 
 export async function POST(req: Request) {
   try {
-    const { messages } = await req.json();
+    enforceRateLimit(req, 'chat', REQUESTS_PER_MINUTE);
+    const messages = parseChatMessages(await readJsonBody(req));
 
     const result = await streamText({
       model: google('gemini-2.5-flash'),
@@ -28,12 +37,9 @@ export async function POST(req: Request) {
         'Transfer-Encoding': 'chunked',
       },
     });
-    
+
   } catch (error) {
     console.error('Chat API Error:', error);
-    return new Response(JSON.stringify({ error: 'Internal Server Error' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return errorResponse(error, 'Internal Server Error');
   }
 }
