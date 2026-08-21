@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { google } from '@ai-sdk/google';
 import { generateText } from 'ai';
+import { geminiModel } from '@/lib/ai';
+import { logApiError } from '@/lib/api-errors';
 
 export async function POST(req: Request) {
   try {
@@ -10,13 +11,13 @@ export async function POST(req: Request) {
     }
 
     const { text } = await generateText({
-      model: google('gemini-2.5-flash'),
+      model: geminiModel,
       prompt: `Generate a short, maximum 4-word title summarizing this chat prompt. Do not use quotes or punctuation. Prompt: "${prompt}"`,
     });
 
     return NextResponse.json({ title: text?.trim() || prompt.slice(0, 20) });
   } catch (error) {
-    console.error("Title generation error:", error);
+    logApiError('Title generation error:', error);
     return NextResponse.json({ title: 'New Conversation' });
   }
 }
