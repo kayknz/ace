@@ -67,20 +67,20 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   };
 
   return (
-    <div className="relative my-6 rounded-lg border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-[#0b0f19] overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-2 border-b border-slate-300 dark:border-slate-800 bg-slate-200/60 dark:bg-[#0d1321]">
-        <span className="text-xs font-mono text-slate-600 dark:text-slate-400 lowercase">{language}</span>
+    <div className="relative my-6 rounded-lg border border-stone-300 dark:border-stone-800 bg-stone-100 dark:bg-[#0b0f19] overflow-hidden">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-stone-300 dark:border-stone-800 bg-stone-200/60 dark:bg-[#0d1321]">
+        <span className="text-xs font-mono text-stone-600 dark:text-stone-400 lowercase">{language}</span>
         <button
           type="button"
           onClick={handleCopy}
           aria-label={`Copy ${language} code block`}
-          className="flex items-center gap-1 text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors duration-150 active:scale-95"
+          className="flex items-center gap-1 text-xs text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white transition-colors duration-150 active:scale-95"
         >
           {copied ? <Check size={12} /> : <Copy size={12} />}
           {copied ? 'Copied' : copyFailed ? 'Copy failed' : 'Copy'}
         </button>
       </div>
-      <pre className="p-4 overflow-x-auto font-mono text-sm leading-relaxed text-slate-800 dark:text-indigo-200 selection:bg-indigo-500/30">
+      <pre className="p-4 overflow-x-auto font-mono text-sm leading-relaxed text-stone-800 dark:text-brand-200 selection:bg-brand-500/30">
         <code>{code}</code>
       </pre>
     </div>
@@ -96,27 +96,27 @@ const MarkdownRendererComponent = ({ content }: { content: string }) => {
 
         ul: ({ children }) => <ul className="list-disc pl-6 mb-4 space-y-1">{children}</ul>,
         ol: ({ children }) => <ol className="list-decimal pl-6 mb-4 space-y-1">{children}</ol>,
-        li: ({ children }) => <li className="marker:text-indigo-500 dark:marker:text-indigo-400">{children}</li>,
+        li: ({ children }) => <li className="marker:text-brand-500 dark:marker:text-brand-400">{children}</li>,
 
         h1: ({ children }) => (
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white mb-4 mt-6 first:mt-0">{children}</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-stone-900 dark:text-white mb-4 mt-6 first:mt-0">{children}</h1>
         ),
         h2: ({ children }) => (
-          <h2 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white mb-3 mt-5 first:mt-0">{children}</h2>
+          <h2 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-white mb-3 mt-5 first:mt-0">{children}</h2>
         ),
         h3: ({ children }) => (
-          <h3 className="text-lg font-medium tracking-tight text-slate-900 dark:text-white mb-2 mt-4 first:mt-0">{children}</h3>
+          <h3 className="text-lg font-medium tracking-tight text-stone-900 dark:text-white mb-2 mt-4 first:mt-0">{children}</h3>
         ),
 
-        strong: ({ children }) => <strong className="font-semibold text-slate-900 dark:text-white">{children}</strong>,
+        strong: ({ children }) => <strong className="font-semibold text-stone-900 dark:text-white">{children}</strong>,
 
         blockquote: ({ children }) => (
-          <blockquote className="border-l-2 border-indigo-400/60 pl-4 my-4 italic text-slate-600 dark:text-slate-400">
+          <blockquote className="border-l-2 border-brand-400/60 pl-4 my-4 italic text-stone-600 dark:text-stone-400">
             {children}
           </blockquote>
         ),
 
-        hr: () => <hr className="my-6 border-slate-300 dark:border-slate-800" />,
+        hr: () => <hr className="my-6 border-stone-300 dark:border-stone-800" />,
 
         a: ({ href, children }) => (
           <a
@@ -131,12 +131,12 @@ const MarkdownRendererComponent = ({ content }: { content: string }) => {
 
         // remark-gfm tables
         table: ({ children }) => (
-          <div className="my-4 overflow-x-auto rounded-lg border border-slate-300 dark:border-slate-800">
+          <div className="my-4 overflow-x-auto rounded-lg border border-stone-300 dark:border-stone-800">
             <table className="w-full text-sm border-collapse">{children}</table>
           </div>
         ),
-        thead: ({ children }) => <thead className="bg-slate-100 dark:bg-slate-900/80">{children}</thead>,
-        tr: ({ children }) => <tr className="border-b border-slate-200 dark:border-slate-800 last:border-0">{children}</tr>,
+        thead: ({ children }) => <thead className="bg-stone-100 dark:bg-stone-900/80">{children}</thead>,
+        tr: ({ children }) => <tr className="border-b border-stone-200 dark:border-stone-800 last:border-0">{children}</tr>,
         th: ({ children }) => <th className="px-3 py-2 text-left font-semibold">{children}</th>,
         td: ({ children }) => <td className="px-3 py-2 align-top">{children}</td>,
 
@@ -149,7 +149,7 @@ const MarkdownRendererComponent = ({ content }: { content: string }) => {
         },
 
         code: ({ children }) => (
-          <code className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300 font-mono text-[0.85em]">
+          <code className="px-1.5 py-0.5 rounded bg-stone-200 dark:bg-stone-800 text-cyan-700 dark:text-cyan-300 font-mono text-[0.85em]">
             {children}
           </code>
         ),

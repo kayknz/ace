@@ -4,11 +4,29 @@
 /* 1. Register the dark variant */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* 2. Force the root and body backgrounds to adapt to the dark class */
+/* 2. Aldenaire Kitchen brand palette (accent #e67e22) and typography */
+@theme {
+  --font-sans: var(--font-poppins), "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --color-brand-50: #fdf3e7;
+  --color-brand-100: #fae2c6;
+  --color-brand-200: #f5c491;
+  --color-brand-300: #efa35c;
+  --color-brand-400: #ea8c3a;
+  --color-brand-500: #e67e22;
+  --color-brand-600: #c96712;
+  --color-brand-700: #a1500d;
+  --color-brand-800: #7a3c0b;
+  --color-brand-900: #542908;
+}
+
+/* 3. Force the root and body backgrounds to adapt to the dark class */
 html, body {
-  @apply bg-slate-50 text-slate-900 transition-colors duration-200;
+  @apply bg-stone-50 text-stone-900 transition-colors duration-200;
+  font-family: var(--font-sans);
 }
 
 html.dark, html.dark body {
-  @apply bg-slate-950 text-slate-100;
+  @apply bg-stone-950 text-stone-100;
 }
