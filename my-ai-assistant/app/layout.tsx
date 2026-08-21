@@ -12,13 +12,21 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata = {
+export const metadata: Metadata = {
   title: 'ACE Workspace',
   description: 'Apex Coding Environment - Your personal coding assistant.',
   icons: {
-    icon: '/favicon.svg', 
+    icon: '/favicon.svg',
   },
 };
+
+// Applies the stored theme before first paint so the app does not flash the
+// wrong palette while React hydrates.
+const themeInitScript = `try {
+  var stored = localStorage.getItem('ace-theme');
+  var dark = stored ? stored === 'dark' : !window.matchMedia('(prefers-color-scheme: light)').matches;
+  document.documentElement.classList.toggle('dark', dark);
+} catch (e) {}`;
 
 export default function RootLayout({
   children,
@@ -28,8 +36,12 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );
