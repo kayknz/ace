@@ -5,23 +5,36 @@ import {
   Bot, CornerDownLeft, Square, Trash2, Plus, MessageSquare, Menu, X, Sun, Moon, 
   LogIn, Mail, ShieldAlert
 } from 'lucide-react';
+import type { User } from '@supabase/supabase-js';
+import {
+  clearChatMessages,
+  createChatSession,
+  deleteChatSession,
+  insertChatMessage,
+  loadChatMessages,
+  loadChatSessions,
+} from '@/lib/chat-data';
+import { decodeTextChunks } from '@/lib/chat-stream-protocol';
+import type { ChatSession, Message } from '@/lib/chat-types';
 import { supabase } from '@/lib/supabase';
 import { MarkdownRenderer } from './markdown-renderer';
 
-interface Message {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-}
+const PRIMARY_BUTTON_COLORS = 'bg-indigo-600 hover:bg-indigo-700';
+const BUTTON_RADIUS = 'rounded-xl';
+const INPUT_SURFACE = 'bg-slate-50 dark:bg-slate-950 p-3';
+const INPUT_DETAILS = 'text-sm rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-indigo-500';
+const ASSISTANT_BUBBLE = 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-bl-none';
 
-interface ChatSession {
-  id: string;
-  title: string;
-  createdAt: string;
+function AssistantAvatar() {
+  return (
+    <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20 shrink-0 mt-0.5">
+      <Bot size={16} />
+    </div>
+  );
 }
 
 export default function ChatInterface() {
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [emailInput, setEmailInput] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
@@ -61,23 +74,17 @@ export default function ChatInterface() {
 
   useEffect(() => {
     if (!user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSessions([{ id: 'guest-session', title: 'Temporary Session', createdAt: new Date().toISOString() }]);
       setCurrentSessionId('guest-session');
       return;
     }
 
     async function loadSessions() {
-      const { data, error } = await supabase
-        .from('chat_sessions')
-        .select('*')
-        .order('created_at', { ascending: false });
+      const data = await loadChatSessions();
 
-      if (!error && data) {
-        setSessions(data.map(s => ({
-          id: s.id,
-          title: s.title,
-          createdAt: s.created_at
-        })));
+      if (data) {
+        setSessions(data);
         if (data.length > 0) setCurrentSessionId(data[0].id);
       }
     }
@@ -86,6 +93,7 @@ export default function ChatInterface() {
 
   useEffect(() => {
     if (!currentSessionId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setMessages([]);
       return;
     }
@@ -95,19 +103,13 @@ export default function ChatInterface() {
       return;
     }
 
-    async function loadMessages() {
-      const { data, error } = await supabase
-        .from('chat_messages')
-        .select('*')
-        .eq('session_id', currentSessionId)
-        .order('created_at', { ascending: true });
+    const sessionId = currentSessionId;
 
-      if (!error && data) {
-        setMessages(data.map(m => ({
-          id: m.id,
-          role: m.role as 'user' | 'assistant',
-          content: m.content
-        })));
+    async function loadMessages() {
+      const data = await loadChatMessages(sessionId);
+
+      if (data) {
+        setMessages(data);
       }
     }
     loadMessages();
@@ -117,32 +119,33 @@ export default function ChatInterface() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
 
-  const handleOAuthLogin = async (provider: 'google' | 'github') => {
+  const runAuthAction = async (action: () => Promise<void>, fallback: string) => {
     setAuthLoading(true);
     try {
-      const { error } = await supabase.auth.signInWithOAuth({ provider });
-      if (error) throw error;
-    } catch (err: any) {
-      setAuthMessage(err.message || 'Authentication failed');
+      await action();
+    } catch (error: unknown) {
+      setAuthMessage(error instanceof Error && error.message ? error.message : fallback);
     } finally {
       setAuthLoading(false);
     }
   };
 
+  const handleOAuthLogin = async (provider: 'google' | 'github') => {
+    await runAuthAction(async () => {
+      const { error } = await supabase.auth.signInWithOAuth({ provider });
+      if (error) throw error;
+    }, 'Authentication failed');
+  };
+
   const handleMagicLinkLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!emailInput.trim()) return;
-    setAuthLoading(true);
     setAuthMessage('');
-    try {
+    await runAuthAction(async () => {
       const { error } = await supabase.auth.signInWithOtp({ email: emailInput.trim() });
       if (error) throw error;
       setAuthMessage('Magic link sent! Check your inbox.');
-    } catch (err: any) {
-      setAuthMessage(err.message || 'Failed to send login link');
-    } finally {
-      setAuthLoading(false);
-    }
+    }, 'Failed to send login link');
   };
 
   const handleLogout = async () => {
@@ -157,15 +160,11 @@ export default function ChatInterface() {
       return;
     }
 
-    const { data, error } = await supabase
-      .from('chat_sessions')
-      .insert([{ title: 'New Chat', user_id: user.id }])
-      .select()
-      .single();
+    const session = await createChatSession(user.id);
 
-    if (!error && data) {
-      setSessions(prev => [{ id: data.id, title: data.title, createdAt: data.created_at }, ...prev]);
-      setCurrentSessionId(data.id);
+    if (session) {
+      setSessions(prev => [session, ...prev]);
+      setCurrentSessionId(session.id);
       setMessages([]);
       setIsSidebarOpen(false);
     }
@@ -175,8 +174,7 @@ export default function ChatInterface() {
     e.stopPropagation();
     if (!user) return;
 
-    const { error } = await supabase.from('chat_sessions').delete().eq('id', id);
-    if (!error) {
+    if (await deleteChatSession(id)) {
       setSessions(prev => prev.filter(s => s.id !== id));
       if (currentSessionId === id) {
         const remaining = sessions.filter(s => s.id !== id);
@@ -194,8 +192,7 @@ export default function ChatInterface() {
       return;
     }
 
-    const { error } = await supabase.from('chat_messages').delete().eq('session_id', currentSessionId);
-    if (!error) setMessages([]);
+    if (await clearChatMessages(currentSessionId)) setMessages([]);
   };
 
   const handleStopGeneration = () => {
@@ -229,7 +226,7 @@ export default function ChatInterface() {
     
     setMessages(runtimeMessages);
     if (!user) setGuestMessages(runtimeMessages);
-    else await supabase.from('chat_messages').insert([{ session_id: currentSessionId, role: 'user', content: userQuery }]);
+    else await insertChatMessage(currentSessionId, 'user', userQuery);
 
     setMessages(prev => [...prev, { id: assistantMsgId, role: 'assistant', content: '' }]);
 
@@ -258,22 +255,16 @@ export default function ChatInterface() {
         const lines = buffer.split('\n');
         buffer = lines.pop() || '';
 
-        for (const line of lines) {
-          const trimmedLine = line.trim();
-          if (trimmedLine.startsWith('0:')) {
-            try {
-              const textChunk = JSON.parse(trimmedLine.slice(2));
-              accumulatedText += textChunk;
-              setMessages((prev) => prev.map((msg) => 
-                msg.id === assistantMsgId ? { ...msg, content: msg.content + textChunk } : msg
-              ));
-            } catch (e) { console.error(e); }
-          }
+        for (const textChunk of decodeTextChunks(lines)) {
+          accumulatedText += textChunk;
+          setMessages((prev) => prev.map((msg) =>
+            msg.id === assistantMsgId ? { ...msg, content: msg.content + textChunk } : msg
+          ));
         }
       }
       
       if (user && currentSessionId) {
-        await supabase.from('chat_messages').insert([{ session_id: currentSessionId, role: 'assistant', content: accumulatedText }]);
+        await insertChatMessage(currentSessionId, 'assistant', accumulatedText);
       }
 
     } catch (err) {
@@ -347,13 +338,13 @@ export default function ChatInterface() {
                   onChange={(e) => setEmailInput(e.target.value)}
                   placeholder="name@example.com" 
                   required
-                  className="w-full bg-slate-50 dark:bg-slate-950 p-3 pl-10 text-sm rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-indigo-500 text-slate-800 dark:text-slate-100" 
+                  className={`${INPUT_SURFACE} pl-10 ${INPUT_DETAILS} text-slate-800 dark:text-slate-100`}
                 />
               </div>
               <button 
                 type="submit" 
                 disabled={authLoading}
-                className="w-full p-3 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 transition-colors text-white rounded-xl shadow-lg shadow-indigo-600/10 active:scale-[0.99]"
+                className={`w-full p-3 text-sm font-semibold ${PRIMARY_BUTTON_COLORS} transition-colors text-white ${BUTTON_RADIUS} shadow-lg shadow-indigo-600/10 active:scale-[0.99]`}
               >
                 {authLoading ? 'Sending link...' : 'Send Magic Link'}
               </button>
@@ -379,7 +370,7 @@ export default function ChatInterface() {
         </div>
         
         <div className="p-3 shrink-0">
-          <button type="button" onClick={createNewSession} className="w-full flex items-center justify-center gap-2 p-3 bg-indigo-600 hover:bg-indigo-700 transition-all font-medium text-sm rounded-xl text-white shadow-lg shadow-indigo-600/10">
+          <button type="button" onClick={createNewSession} className={`w-full flex items-center justify-center gap-2 p-3 ${PRIMARY_BUTTON_COLORS} transition-all font-medium text-sm ${BUTTON_RADIUS} text-white shadow-lg shadow-indigo-600/10`}>
             <Plus size={16} /> New Conversation
           </button>
         </div>
@@ -462,16 +453,14 @@ export default function ChatInterface() {
               {!user && messages.length > 0 && (
                 <div className="max-w-4xl mx-auto flex items-center gap-2 px-4 py-2.5 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-600 dark:text-amber-400 select-none animate-fadeIn">
                   <ShieldAlert size={14} className="shrink-0" />
-                  <span>You're typing inside a temporary sandbox. The current log will clear on page reload. <button type="button" onClick={() => setIsAuthModalOpen(true)} className="underline font-semibold ml-1 hover:text-amber-700 dark:hover:text-amber-300">Save workspace</button></span>
+                  <span>You&apos;re typing inside a temporary sandbox. The current log will clear on page reload. <button type="button" onClick={() => setIsAuthModalOpen(true)} className="underline font-semibold ml-1 hover:text-amber-700 dark:hover:text-amber-300">Save workspace</button></span>
                 </div>
               )}
 
               {messages.map((m) => (
                 <div key={m.id} className={`flex gap-4 max-w-4xl mx-auto ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  {m.role === 'assistant' && (
-                    <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20 shrink-0 mt-0.5"><Bot size={16} /></div>
-                  )}
-                  <div className={`max-w-[85%] px-4 py-3 rounded-2xl shadow-sm border text-sm leading-relaxed ${m.role === 'user' ? 'bg-indigo-600 border-indigo-700 text-white rounded-br-none shadow-indigo-600/10 whitespace-pre-wrap' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-bl-none'}`}>
+                  {m.role === 'assistant' && <AssistantAvatar />}
+                  <div className={`max-w-[85%] px-4 py-3 rounded-2xl shadow-sm border text-sm leading-relaxed ${m.role === 'user' ? 'bg-indigo-600 border-indigo-700 text-white rounded-br-none shadow-indigo-600/10 whitespace-pre-wrap' : ASSISTANT_BUBBLE}`}>
                     {m.role === 'assistant' ? (
                       <MarkdownRenderer content={m.content} />
                     ) : (
@@ -483,8 +472,8 @@ export default function ChatInterface() {
 
               {isStreaming && (
                 <div className="flex gap-4 max-w-4xl mx-auto justify-start">
-                  <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20 shrink-0 mt-0.5"><Bot size={16} /></div>
-                  <div className="px-4 py-3 rounded-2xl shadow-sm border bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-bl-none flex items-center">
+                  <AssistantAvatar />
+                  <div className={`px-4 py-3 rounded-2xl shadow-sm border ${ASSISTANT_BUBBLE} flex items-center`}>
                     <div className="flex gap-1.5 items-center select-none">
                       <div className="w-2 h-2 rounded-full bg-slate-400 dark:bg-slate-500 animate-bounce [animation-delay:-0.3s]" />
                       <div className="w-2 h-2 rounded-full bg-slate-400 dark:bg-slate-500 animate-bounce [animation-delay:-0.15s]" />
@@ -504,12 +493,12 @@ export default function ChatInterface() {
               value={localInput} 
               onChange={(e) => setLocalInput(e.target.value)} 
               placeholder={isLoading ? "ACE is processing..." : "Ask ACE anything..."}
-              className="flex-1 bg-slate-50 dark:bg-slate-950 p-3 text-sm rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-indigo-500 dark:text-slate-100" 
+              className={`flex-1 ${INPUT_SURFACE} ${INPUT_DETAILS} dark:text-slate-100`}
             />
             {isLoading ? (
-              <button type="button" onClick={handleStopGeneration} className="p-3 bg-red-600 text-white rounded-xl hover:bg-red-700 transition-colors shadow-md active:scale-95"><Square size={16} /></button>
+              <button type="button" onClick={handleStopGeneration} className={`p-3 bg-red-600 text-white ${BUTTON_RADIUS} hover:bg-red-700 transition-colors shadow-md active:scale-95`}><Square size={16} /></button>
             ) : (
-              <button type="submit" className="p-3 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-colors shadow-md active:scale-95"><CornerDownLeft className="w-4 h-4" /></button>
+              <button type="submit" className={`p-3 bg-indigo-600 text-white ${BUTTON_RADIUS} hover:bg-indigo-700 transition-colors shadow-md active:scale-95`}><CornerDownLeft className="w-4 h-4" /></button>
             )}
           </form>
         </footer>

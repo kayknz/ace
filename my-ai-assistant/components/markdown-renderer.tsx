@@ -1,6 +1,23 @@
 import React, { memo } from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+
+const MARKDOWN_TEXT_COLOR = 'text-slate-200';
+const HEADING_CLASSES = {
+  h1: 'text-2xl font-bold tracking-tight text-white mb-4 mt-6',
+  h2: 'text-xl font-semibold tracking-tight text-white mb-3 mt-5',
+  h3: 'text-lg font-medium tracking-tight text-white mb-2 mt-4',
+};
+
+function createHeading(Tag: 'h1' | 'h2' | 'h3', className: string) {
+  const Heading = ({ children }: { children?: React.ReactNode }) => React.createElement(Tag, { className }, children);
+  Heading.displayName = `Markdown${Tag.toUpperCase()}`;
+  return Heading;
+}
+
+type MarkdownCodeProps = React.JSX.IntrinsicElements['code'] & ExtraProps & {
+  inline?: boolean;
+};
 
 const MarkdownRendererComponent = ({ content }: { content: string }) => {
   return (
@@ -8,17 +25,17 @@ const MarkdownRendererComponent = ({ content }: { content: string }) => {
       remarkPlugins={[remarkGfm]}
       components={{
         // Style regular text paragraphs
-        p: ({ children }) => <p className="mb-4 last:mb-0 leading-relaxed text-slate-200">{children}</p>,
+        p: ({ children }) => <p className={`mb-4 last:mb-0 leading-relaxed ${MARKDOWN_TEXT_COLOR}`}>{children}</p>,
         
         // Style bullet and ordered lists
-        ul: ({ children }) => <ul className="list-disc pl-6 mb-4 space-y-1 text-slate-200">{children}</ul>,
-        ol: ({ children }) => <ol className="list-decimal pl-6 mb-4 space-y-1 text-slate-200">{children}</ol>,
+        ul: ({ children }) => <ul className={`list-disc pl-6 mb-4 space-y-1 ${MARKDOWN_TEXT_COLOR}`}>{children}</ul>,
+        ol: ({ children }) => <ol className={`list-decimal pl-6 mb-4 space-y-1 ${MARKDOWN_TEXT_COLOR}`}>{children}</ol>,
         li: ({ children }) => <li className="marker:text-indigo-400">{children}</li>,
         
         // Style headers
-        h1: ({ children }) => <h1 className="text-2xl font-bold tracking-tight text-white mb-4 mt-6">{children}</h1>,
-        h2: ({ children }) => <h2 className="text-xl font-semibold tracking-tight text-white mb-3 mt-5">{children}</h2>,
-        h3: ({ children }) => <h3 className="text-lg font-medium tracking-tight text-white mb-2 mt-4">{children}</h3>,
+        h1: createHeading('h1', HEADING_CLASSES.h1),
+        h2: createHeading('h2', HEADING_CLASSES.h2),
+        h3: createHeading('h3', HEADING_CLASSES.h3),
         
         // Style links
         a: ({ href, children }) => (
@@ -28,7 +45,8 @@ const MarkdownRendererComponent = ({ content }: { content: string }) => {
         ),
         
         // Style inline code vs code blocks
-        code({ node, inline, className, children, ...props }: any) {
+        code({ node, inline, className, children, ...props }: MarkdownCodeProps) {
+          void node;
           const match = /language-(\w+)/.exec(className || '');
           const codeText = String(children).replace(/\n$/, '');
           

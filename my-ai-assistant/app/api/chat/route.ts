@@ -1,12 +1,14 @@
-import { google } from '@ai-sdk/google';
 import { streamText } from 'ai';
+import { createJsonErrorResponse, logApiError } from '@/lib/api-errors';
+import { encodeTextChunk } from '@/lib/chat-stream-protocol';
+import { geminiModel } from '@/lib/ai';
 
 export async function POST(req: Request) {
   try {
     const { messages } = await req.json();
 
     const result = await streamText({
-      model: google('gemini-2.5-flash'),
+      model: geminiModel,
       messages,
     });
 
@@ -16,7 +18,7 @@ export async function POST(req: Request) {
       async start(controller) {
         for await (const textPart of result.textStream) {
           // Format text blocks exactly how the frontend parser splits them ('0:"text"\n')
-          controller.enqueue(encoder.encode(`0:${JSON.stringify(textPart)}\n`));
+          controller.enqueue(encoder.encode(encodeTextChunk(textPart)));
         }
         controller.close();
       },
@@ -30,10 +32,7 @@ export async function POST(req: Request) {
     });
     
   } catch (error) {
-    console.error('Chat API Error:', error);
-    return new Response(JSON.stringify({ error: 'Internal Server Error' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    logApiError('Chat API Error:', error);
+    return createJsonErrorResponse('Internal Server Error');
   }
 }
