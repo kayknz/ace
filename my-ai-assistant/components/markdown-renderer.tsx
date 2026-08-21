@@ -1,6 +1,37 @@
-import React, { memo } from 'react';
+'use client';
+
+import React, { memo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { getErrorMessage } from '@/lib/errors';
+
+type CopyState = 'idle' | 'copied' | 'failed';
+
+const CopyButton = ({ text }: { text: string }) => {
+  const [state, setState] = useState<CopyState>('idle');
+
+  const copy = async () => {
+    try {
+      if (!navigator.clipboard) throw new Error('Clipboard API unavailable in this context');
+      await navigator.clipboard.writeText(text);
+      setState('copied');
+    } catch (error) {
+      console.error('Copy to clipboard failed:', getErrorMessage(error));
+      setState('failed');
+    }
+    setTimeout(() => setState('idle'), 2000);
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      className={`text-xs transition-colors duration-150 active:scale-95 ${state === 'failed' ? 'text-red-400' : 'text-slate-400 hover:text-white'}`}
+    >
+      {state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy failed' : 'Copy'}
+    </button>
+  );
+};
 
 const MarkdownRendererComponent = ({ content }: { content: string }) => {
   return (
@@ -38,12 +69,7 @@ const MarkdownRendererComponent = ({ content }: { content: string }) => {
               <div className="relative my-6 rounded-lg border border-slate-800 bg-[#0b0f19] overflow-hidden group">
                 <div className="flex items-center justify-between px-4 py-2 border-b border-slate-800 bg-[#0d1321]">
                   <span className="text-xs font-mono text-slate-400 lowercase">{match[1]}</span>
-                  <button 
-                    onClick={() => navigator.clipboard.writeText(codeText)}
-                    className="text-xs text-slate-400 hover:text-white transition-colors duration-150 active:scale-95"
-                  >
-                    Copy
-                  </button>
+                  <CopyButton text={codeText} />
                 </div>
                 <div className="p-4 overflow-x-auto font-mono text-sm leading-relaxed text-indigo-200 selection:bg-indigo-500/30">
                   <code>{children}</code>
