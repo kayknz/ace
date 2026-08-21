@@ -1,11 +1,13 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   Bot, CornerDownLeft, Square, Trash2, Plus, MessageSquare, Menu, X, Sun, Moon, 
-  LogIn, Mail, ShieldAlert
+  LogIn, Mail, ShieldAlert, AlertTriangle
 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
+import { getSupabaseClient, supabaseConfigError } from '@/lib/supabase';
+import { getErrorMessage, isAbortError } from '@/lib/errors';
 import { MarkdownRenderer } from './markdown-renderer';
 
 interface Message {
@@ -21,7 +23,7 @@ interface ChatSession {
 }
 
 export default function ChatInterface() {
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [emailInput, setEmailInput] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
@@ -37,9 +39,15 @@ export default function ChatInterface() {
   const [isDarkMode, setIsDarkMode] = useState(true);
   
   const [guestMessages, setGuestMessages] = useState<Message[]>([]);
+  const [errorMessage, setErrorMessage] = useState<string | null>(supabaseConfigError);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  const reportError = useCallback((context: string, error: unknown) => {
+    console.error(`${context}:`, error);
+    setErrorMessage(`${context}: ${getErrorMessage(error)}`);
+  }, []);
 
   useEffect(() => {
     const root = window.document.documentElement;
@@ -48,16 +56,30 @@ export default function ChatInterface() {
   }, [isDarkMode]);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
-    });
+    if (supabaseConfigError) return;
+
+    let supabase: SupabaseClient;
+    try {
+      supabase = getSupabaseClient();
+    } catch (error) {
+      reportError('Supabase unavailable', error);
+      return;
+    }
+
+    supabase.auth
+      .getSession()
+      .then(({ data, error }) => {
+        if (error) throw error;
+        setUser(data.session?.user ?? null);
+      })
+      .catch((error: unknown) => reportError('Could not restore your session', error));
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
     });
 
     return () => subscription.unsubscribe();
-  }, []);
+  }, [reportError]);
 
   useEffect(() => {
     if (!user) {
@@ -67,22 +89,26 @@ export default function ChatInterface() {
     }
 
     async function loadSessions() {
-      const { data, error } = await supabase
-        .from('chat_sessions')
-        .select('*')
-        .order('created_at', { ascending: false });
+      try {
+        const { data, error } = await getSupabaseClient()
+          .from('chat_sessions')
+          .select('*')
+          .order('created_at', { ascending: false });
 
-      if (!error && data) {
-        setSessions(data.map(s => ({
+        if (error) throw error;
+
+        setSessions((data ?? []).map(s => ({
           id: s.id,
           title: s.title,
           createdAt: s.created_at
         })));
-        if (data.length > 0) setCurrentSessionId(data[0].id);
+        if (data && data.length > 0) setCurrentSessionId(data[0].id);
+      } catch (error) {
+        reportError('Could not load your conversations', error);
       }
     }
     loadSessions();
-  }, [user]);
+  }, [user, reportError]);
 
   useEffect(() => {
     if (!currentSessionId) {
@@ -96,22 +122,26 @@ export default function ChatInterface() {
     }
 
     async function loadMessages() {
-      const { data, error } = await supabase
-        .from('chat_messages')
-        .select('*')
-        .eq('session_id', currentSessionId)
-        .order('created_at', { ascending: true });
+      try {
+        const { data, error } = await getSupabaseClient()
+          .from('chat_messages')
+          .select('*')
+          .eq('session_id', currentSessionId)
+          .order('created_at', { ascending: true });
 
-      if (!error && data) {
-        setMessages(data.map(m => ({
+        if (error) throw error;
+
+        setMessages((data ?? []).map(m => ({
           id: m.id,
           role: m.role as 'user' | 'assistant',
           content: m.content
         })));
+      } catch (error) {
+        reportError('Could not load this conversation', error);
       }
     }
     loadMessages();
-  }, [currentSessionId, guestMessages]);
+  }, [currentSessionId, guestMessages, reportError]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -120,10 +150,11 @@ export default function ChatInterface() {
   const handleOAuthLogin = async (provider: 'google' | 'github') => {
     setAuthLoading(true);
     try {
-      const { error } = await supabase.auth.signInWithOAuth({ provider });
+      const { error } = await getSupabaseClient().auth.signInWithOAuth({ provider });
       if (error) throw error;
-    } catch (err: any) {
-      setAuthMessage(err.message || 'Authentication failed');
+    } catch (err) {
+      console.error('OAuth login failed:', err);
+      setAuthMessage(getErrorMessage(err));
     } finally {
       setAuthLoading(false);
     }
@@ -135,20 +166,26 @@ export default function ChatInterface() {
     setAuthLoading(true);
     setAuthMessage('');
     try {
-      const { error } = await supabase.auth.signInWithOtp({ email: emailInput.trim() });
+      const { error } = await getSupabaseClient().auth.signInWithOtp({ email: emailInput.trim() });
       if (error) throw error;
       setAuthMessage('Magic link sent! Check your inbox.');
-    } catch (err: any) {
-      setAuthMessage(err.message || 'Failed to send login link');
+    } catch (err) {
+      console.error('Magic link login failed:', err);
+      setAuthMessage(getErrorMessage(err));
     } finally {
       setAuthLoading(false);
     }
   };
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
-    setGuestMessages([]);
-    setMessages([]);
+    try {
+      const { error } = await getSupabaseClient().auth.signOut();
+      if (error) throw error;
+      setGuestMessages([]);
+      setMessages([]);
+    } catch (error) {
+      reportError('Sign out failed', error);
+    }
   };
 
   const createNewSession = async () => {
@@ -157,17 +194,21 @@ export default function ChatInterface() {
       return;
     }
 
-    const { data, error } = await supabase
-      .from('chat_sessions')
-      .insert([{ title: 'New Chat', user_id: user.id }])
-      .select()
-      .single();
+    try {
+      const { data, error } = await getSupabaseClient()
+        .from('chat_sessions')
+        .insert([{ title: 'New Chat', user_id: user.id }])
+        .select()
+        .single();
 
-    if (!error && data) {
+      if (error) throw error;
+
       setSessions(prev => [{ id: data.id, title: data.title, createdAt: data.created_at }, ...prev]);
       setCurrentSessionId(data.id);
       setMessages([]);
       setIsSidebarOpen(false);
+    } catch (error) {
+      reportError('Could not create a new conversation', error);
     }
   };
 
@@ -175,13 +216,17 @@ export default function ChatInterface() {
     e.stopPropagation();
     if (!user) return;
 
-    const { error } = await supabase.from('chat_sessions').delete().eq('id', id);
-    if (!error) {
+    try {
+      const { error } = await getSupabaseClient().from('chat_sessions').delete().eq('id', id);
+      if (error) throw error;
+
       setSessions(prev => prev.filter(s => s.id !== id));
       if (currentSessionId === id) {
         const remaining = sessions.filter(s => s.id !== id);
         setCurrentSessionId(remaining.length > 0 ? remaining[0].id : null);
       }
+    } catch (error) {
+      reportError('Could not delete this conversation', error);
     }
   };
 
@@ -194,8 +239,16 @@ export default function ChatInterface() {
       return;
     }
 
-    const { error } = await supabase.from('chat_messages').delete().eq('session_id', currentSessionId);
-    if (!error) setMessages([]);
+    try {
+      const { error } = await getSupabaseClient()
+        .from('chat_messages')
+        .delete()
+        .eq('session_id', currentSessionId);
+      if (error) throw error;
+      setMessages([]);
+    } catch (error) {
+      reportError('Could not clear this conversation', error);
+    }
   };
 
   const handleStopGeneration = () => {
@@ -215,6 +268,7 @@ export default function ChatInterface() {
     setLocalInput('');
     setIsLoading(true);
     setIsStreaming(true);
+    setErrorMessage(null);
 
     const getApiUrl = () => {
       if (typeof window !== 'undefined' && window.location.protocol !== 'http:' && window.location.protocol !== 'https:') {
@@ -228,8 +282,21 @@ export default function ChatInterface() {
     const runtimeMessages = [...messages, { id: userMsgId, role: 'user' as const, content: userQuery }];
     
     setMessages(runtimeMessages);
-    if (!user) setGuestMessages(runtimeMessages);
-    else await supabase.from('chat_messages').insert([{ session_id: currentSessionId, role: 'user', content: userQuery }]);
+    if (!user) {
+      setGuestMessages(runtimeMessages);
+    } else {
+      try {
+        const { error } = await getSupabaseClient()
+          .from('chat_messages')
+          .insert([{ session_id: currentSessionId, role: 'user', content: userQuery }]);
+        if (error) throw error;
+      } catch (error) {
+        reportError('Could not save your message', error);
+        setIsLoading(false);
+        setIsStreaming(false);
+        return;
+      }
+    }
 
     setMessages(prev => [...prev, { id: assistantMsgId, role: 'assistant', content: '' }]);
 
@@ -244,7 +311,20 @@ export default function ChatInterface() {
         signal: controller.signal,
       });
 
-      if (!response.ok || !response.body) throw new Error('Streaming failed');
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '');
+        let message = detail;
+        try {
+          const parsed: unknown = JSON.parse(detail);
+          if (typeof parsed === 'object' && parsed !== null && 'error' in parsed) {
+            message = String((parsed as { error: unknown }).error);
+          }
+        } catch {
+          // Non-JSON body: fall back to the raw text.
+        }
+        throw new Error(message.trim() || `Chat request failed with status ${response.status}`);
+      }
+      if (!response.body) throw new Error('Chat response contained no body');
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let accumulatedText = '';
@@ -260,24 +340,36 @@ export default function ChatInterface() {
 
         for (const line of lines) {
           const trimmedLine = line.trim();
+          if (trimmedLine.startsWith('3:')) {
+            // Error part emitted by the chat route.
+            throw new Error(String(JSON.parse(trimmedLine.slice(2))));
+          }
           if (trimmedLine.startsWith('0:')) {
-            try {
-              const textChunk = JSON.parse(trimmedLine.slice(2));
-              accumulatedText += textChunk;
-              setMessages((prev) => prev.map((msg) => 
-                msg.id === assistantMsgId ? { ...msg, content: msg.content + textChunk } : msg
-              ));
-            } catch (e) { console.error(e); }
+            const textChunk = String(JSON.parse(trimmedLine.slice(2)));
+            accumulatedText += textChunk;
+            setMessages((prev) => prev.map((msg) => 
+              msg.id === assistantMsgId ? { ...msg, content: msg.content + textChunk } : msg
+            ));
           }
         }
       }
       
       if (user && currentSessionId) {
-        await supabase.from('chat_messages').insert([{ session_id: currentSessionId, role: 'assistant', content: accumulatedText }]);
+        const { error } = await getSupabaseClient()
+          .from('chat_messages')
+          .insert([{ session_id: currentSessionId, role: 'assistant', content: accumulatedText }]);
+        if (error) throw error;
       }
 
     } catch (err) {
-      console.error(err);
+      if (isAbortError(err)) {
+        // Generation was stopped by the user: keep whatever streamed so far.
+        console.info('Chat generation aborted by user');
+      } else {
+        reportError('Chat request failed', err);
+        // Drop the empty placeholder so the UI does not show a blank reply.
+        setMessages(prev => prev.filter(msg => msg.id !== assistantMsgId || msg.content.length > 0));
+      }
     } finally {
       setIsLoading(false);
       setIsStreaming(false);
@@ -447,6 +539,18 @@ export default function ChatInterface() {
             )}
           </div>
         </header>
+
+        {errorMessage && (
+          <div className="px-4 pt-3 bg-slate-50/50 dark:bg-slate-950/40">
+            <div role="alert" className="max-w-4xl mx-auto flex items-start gap-2 px-4 py-2.5 bg-red-500/10 border border-red-500/20 rounded-xl text-xs text-red-600 dark:text-red-400">
+              <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+              <span className="flex-1 break-words">{errorMessage}</span>
+              <button type="button" onClick={() => setErrorMessage(null)} className="shrink-0 p-0.5 rounded-md hover:bg-red-500/10" aria-label="Dismiss error">
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6 bg-slate-50/50 dark:bg-slate-950/40 select-text">
           {messages.length === 0 && !isStreaming ? (
